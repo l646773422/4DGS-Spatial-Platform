@@ -75,7 +75,8 @@ const FILTER_ISOLATED_CODECS = new Set(['ply', 'sog-quantized', 'chunk-4dv']);
 
 function mergeSlotKey(frameIndex, maxPoints) {
  const iso = seq && FILTER_ISOLATED_CODECS.has(seq.codec) && $('filter').checked ? 1 : 0;
- return frameIndex + ':' + maxPoints + ':' + iso;
+ const rev = cleanupWorkbench?.getDeletionRevision?.() ?? 0;
+ return frameIndex + ':' + maxPoints + ':' + iso + ':r' + rev;
 }
 
 function invalidateMergeCache() {
@@ -131,6 +132,9 @@ async function commitMergedPreviewSlot(slotKey, entry, frame, stats, sortMeta = 
  entry.slot = slot;
  entry.status = 'ready';
  entry.count = stats?.outputCount ?? frame.count;
+ entry.origCount = stats?.inputCount ?? entry.origCount ?? null;
+ entry.cleanedCount = stats?.cleanedCount ?? entry.cleanedCount ?? null;
+ entry.deletedCount = stats?.deletedCount ?? entry.deletedCount ?? 0;
  entry.elapsedMs = stats?.elapsedMs ?? null;
  entry.backend = stats?.backend || entry.backend || 'cpu';
  entry.sortMeta = sortMeta;
@@ -196,12 +200,14 @@ async function readFrameArrayBuffer(frameIndex) {
 
 function getMergeEntryForCfg(cfg, comparing = false) {
  if (comparing || !cfg || cfg.mode !== 'merge' || !(cfg.maxPoints > 0) || !actor?.metrics.ready || !seq) return null;
+ const frameIndex = actor.metrics.currentFrame ?? 0;
+ const frameState = cleanupWorkbench?.getFrameState?.(frameIndex) ?? null;
+ const deletedCount = frameState ? (cleanupWorkbench?.getDeletedCount?.(frameIndex) ?? 0) : 0;
  const vis = actor.metrics.points ?? 0;
- if (vis > 0 && vis <= cfg.maxPoints) return null;
+ if (deletedCount === 0 && vis > 0 && vis <= cfg.maxPoints) return null;
  if (!['ply', 'sog-quantized', 'chunk-4dv'].includes(seq.codec)) {
   return {status:'error', error:'仅支持 PLY/SOG2/4DV1'};
  }
- const frameIndex = actor.metrics.currentFrame ?? 0;
  const key = mergeSlotKey(frameIndex, cfg.maxPoints);
  const existing = mergeCache.get(key);
  if (existing) {
@@ -213,14 +219,20 @@ function getMergeEntryForCfg(cfg, comparing = false) {
   ? localCamera(lastFrame.model, camera.matrices().view).back
   : [0, 0, 1];
  const preferGpu = isWebGpuSupported();
+ const rawFrameCount = lastFrame?.slot?.count ?? seq.frames?.[frameIndex]?.points ?? vis;
  const entry = {
   status:'pending', reqId, slot:null, count:null, elapsedMs:null,
+  origCount: rawFrameCount,
+  cleanedCount: Math.max(0, rawFrameCount - deletedCount),
+  deletedCount,
   backend: preferGpu ? 'webgpu' : 'cpu', sortMeta:null,
   initBack:[...camBack], sortedBack:null, sorting:false, error:null, lastUsed:performance.now(),
  };
  mergeCache.set(key, entry);
  const codec = seq.codec;
  const filterIsolated = FILTER_ISOLATED_CODECS.has(codec) && $('filter').checked;
+ // Snapshot deleted state bitmask so concurrent UI edits cannot mutate an in-flight job
+ const stateSnapshot = frameState ? frameState.slice() : null;
 
  (async () => {
   try {
@@ -233,7 +245,7 @@ function getMergeEntryForCfg(cfg, comparing = false) {
    if (gpuEngine && !gpuEngine.lost) {
     try {
      const res = await gpuEngine.mergeFrameForViewer({
-      codec, buffer, maxPoints:cfg.maxPoints, filterIsolated, cameraBack:camBack,
+      codec, buffer, maxPoints:cfg.maxPoints, filterIsolated, deletedState:stateSnapshot, cameraBack:camBack,
      });
      if (mergeCache.get(key) !== entry) return;
      await commitMergedPreviewSlot(key, entry, res.frame, res.stats, {
@@ -251,7 +263,7 @@ function getMergeEntryForCfg(cfg, comparing = false) {
    const worker = ensureMergeWorker();
    if (mergeCache.get(key) !== entry || !mergeWorker) return;
    worker.postMessage(
-    {type:'merge', requestId:reqId, slotKey:key, codec, buffer, maxPoints:cfg.maxPoints, filterIsolated, cameraBack:camBack},
+    {type:'merge', requestId:reqId, slotKey:key, codec, buffer, maxPoints:cfg.maxPoints, filterIsolated, deletedState:stateSnapshot, cameraBack:camBack},
     [buffer]
    );
   } catch (err) {
@@ -288,9 +300,24 @@ function maybeResortMergeEntry(entry, slotKey, frame, view) {
 function mergeInfoForSummary(cfg, comparing = false) {
  const entry = getMergeEntryForCfg(cfg, comparing);
  if (!entry) return null;
- if (entry.status === 'pending') return {pending:true, backend:entry.backend};
- if (entry.status === 'error') return {error:entry.error, backend:entry.backend};
- return {count:entry.count, elapsedMs:entry.elapsedMs, backend:entry.backend};
+ if (entry.status === 'pending') {
+  return {
+   pending:true,
+   backend:entry.backend,
+   origCount:entry.origCount,
+   cleanedCount:entry.cleanedCount,
+   deletedCount:entry.deletedCount || 0,
+  };
+ }
+ if (entry.status === 'error') return {error:entry.error, backend:entry.backend, deletedCount:entry.deletedCount || 0};
+ return {
+  count:entry.count,
+  elapsedMs:entry.elapsedMs,
+  backend:entry.backend,
+  origCount:entry.origCount,
+  cleanedCount:entry.cleanedCount,
+  deletedCount:entry.deletedCount || 0,
+ };
 }
 
 function refreshMergeUi() {
@@ -478,6 +505,9 @@ function applyFilterToRenderer(cfg, comparing = false) {
 }
 
 function resolveSlotForCfg(cfg, frame, view, comparing = false) {
+ if (cleanupWorkbench?.isActive?.()) {
+  return {slot:frame.slot, ready:true, pending:false};
+ }
  if (!comparing && cfg?.mode === 'merge' && cfg.maxPoints > 0) {
   const entry = getMergeEntryForCfg(cfg, false);
   if (entry?.status === 'ready' && entry.slot && !entry.slot.released) {
@@ -499,9 +529,10 @@ function isSameEffect(a, b) {
  if (cfgSignature(a) === cfgSignature(b)) return true;
  if (!isCfgActive(a) && !isCfgActive(b)) return true;
  const vis = actor?.metrics.points ?? 0;
+ const del = cleanupWorkbench?.getDeletedCount?.(actor?.metrics?.currentFrame ?? 0) ?? 0;
  if (vis > 0) {
-  const aActive = a.mode === 'merge' ? (a.maxPoints > 0 && vis > a.maxPoints) : resolveFilterUniforms(lastFrame?.slot, vis, a, false).active;
-  const bActive = b.mode === 'merge' ? (b.maxPoints > 0 && vis > b.maxPoints) : resolveFilterUniforms(lastFrame?.slot, vis, b, false).active;
+  const aActive = a.mode === 'merge' ? (a.maxPoints > 0 && (vis > a.maxPoints || del > 0)) : resolveFilterUniforms(lastFrame?.slot, vis, a, false).active;
+  const bActive = b.mode === 'merge' ? (b.maxPoints > 0 && (vis > b.maxPoints || del > 0)) : resolveFilterUniforms(lastFrame?.slot, vis, b, false).active;
   if (!aActive && !bActive) return true;
  }
  return false;

@@ -211,7 +211,8 @@ export function filterSummary(slot, visibleCount, cfg, comparing = false, ids = 
   ratioEl.textContent = comparing ? '按住对比原图' : '100%（未裁剪）';
   return visibleCount;
  }
- if (visibleCount <= cap) {
+ const hasCleanupDel = isMerge && (mergeInfo?.deletedCount > 0);
+ if (!hasCleanupDel && visibleCount <= cap) {
   keptEl.textContent = fmt(visibleCount);
   keptEl.classList.add(visibleCount > budget ? 'warn' : 'ok');
   ratioEl.textContent = isMerge ? '未超预算（0 合并）' : '未超预算（0 裁剪）';
@@ -231,13 +232,19 @@ export function filterSummary(slot, visibleCount, cfg, comparing = false, ids = 
    return null;
   }
   const outCount = mergeInfo?.count ?? Math.min(visibleCount, cap);
-  const keptPct = visibleCount > 0 ? outCount * 100 / visibleCount : 0;
-  const cutPct = Math.max(0, 100 - keptPct);
   const backendTag = mergeInfo?.backend === 'webgpu' ? 'WebGPU ' : (mergeInfo?.backend === 'cpu' ? 'CPU ' : '');
   const msTag = mergeInfo?.elapsedMs != null ? ' · ' + backendTag + Math.round(mergeInfo.elapsedMs) + 'ms' : '';
   keptEl.textContent = fmt(outCount);
   keptEl.classList.add(outCount > budget ? 'warn' : 'ok');
-  ratioEl.textContent = '合并保留 ' + keptPct.toFixed(1) + '%（减 ' + cutPct.toFixed(1) + '%' + msTag + '）';
+  if (hasCleanupDel) {
+   const origCount = mergeInfo.origCount ?? visibleCount;
+   const cleanedCount = mergeInfo.cleanedCount ?? Math.max(0, origCount - mergeInfo.deletedCount);
+   ratioEl.textContent = '原始 ' + fmt(origCount) + ' 点 → 清理后 ' + fmt(cleanedCount) + ' 点 → 矩匹配合并 ' + fmt(outCount) + ' 点' + msTag;
+  } else {
+   const keptPct = visibleCount > 0 ? outCount * 100 / visibleCount : 0;
+   const cutPct = Math.max(0, 100 - keptPct);
+   ratioEl.textContent = '合并保留 ' + keptPct.toFixed(1) + '%（减 ' + cutPct.toFixed(1) + '%' + msTag + '）';
+  }
   return outCount;
  }
  const res = resolveBudgetFilter(slot, visibleCount, cap);

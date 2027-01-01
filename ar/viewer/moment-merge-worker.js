@@ -21,6 +21,17 @@ const HALF_PI = Math.PI * 0.5;
 const MIN_VISIBLE_ALPHA = 1 / 255;
 const CELL_ROW = 18;
 const CELL_LAYER = CELL_ROW * CELL_ROW;
+const SPLAT_DELETED = 8;
+
+function countDeletedFlags(deletedState, count) {
+  if (!deletedState) return 0;
+  const len = Math.min(count, deletedState.length);
+  let del = 0;
+  for (let i = 0; i < len; i++) {
+    if (deletedState[i] & SPLAT_DELETED) del++;
+  }
+  return del;
+}
 
 const PLY_TYPES = {
   char: [1, 'getInt8'], int8: [1, 'getInt8'],
@@ -116,13 +127,14 @@ function sogCell(labels, p4) {
     CELL_LAYER * (1 + (labels[p4 + 2] >>> 12));
 }
 
-function occupiedSogCells(count, meansLabel, sh0, lut) {
+function occupiedSogCells(count, meansLabel, sh0, lut, deletedState = null) {
   const totalCells = CELL_LAYER * CELL_ROW;
   const sizes = new Uint32Array(totalCells);
   const solid = new Uint8Array(totalCells);
   const keep = new Uint8Array(totalCells);
   let visible = 0;
-  for (let i = 0; i < count * 4; i += 4) {
+  for (let idx = 0, i = 0; idx < count; idx++, i += 4) {
+    if (deletedState && (deletedState[idx] & SPLAT_DELETED)) continue;
     const alpha = lut[sh0[i + 3] * 4 + 3];
     if (!(alpha >= MIN_VISIBLE_ALPHA)) continue;
     const cell = sogCell(meansLabel, i);
@@ -141,7 +153,7 @@ function occupiedSogCells(count, meansLabel, sh0, lut) {
   return rejected > 0 && rejected <= visible * 0.005 ? keep : null;
 }
 
-function decodePlyBuffer(buffer) {
+function decodePlyBuffer(buffer, deletedState = null) {
   const bytes = new Uint8Array(buffer, 0, Math.min(buffer.byteLength, 16384));
   let scan = '';
   for (let i = 0; i < bytes.length; i++) scan += String.fromCharCode(bytes[i]);
@@ -184,19 +196,23 @@ function decodePlyBuffer(buffer) {
   const shDim = [0, 9, 24, 45].includes(shRest.length) ? shRest.length : 0;
   const shCoeffs = shDim / 3;
 
-  const pos = new Float32Array(count * 3);
-  const logScale = new Float32Array(count * 3);
-  const quat = new Float32Array(count * 4);
-  const rgb = new Float32Array(count * 3);
-  const alpha = new Float32Array(count);
-  const shN = shDim > 0 ? new Float32Array(count * shDim) : null;
+  const deletedCount = countDeletedFlags(deletedState, count);
+  const outCount = count - deletedCount;
+  const pos = new Float32Array(outCount * 3);
+  const logScale = new Float32Array(outCount * 3);
+  const quat = new Float32Array(outCount * 4);
+  const rgb = new Float32Array(outCount * 3);
+  const alpha = new Float32Array(outCount);
+  const shN = shDim > 0 ? new Float32Array(outCount * shDim) : null;
 
+  let dst = 0;
   for (let i = 0; i < count; i++) {
+    if (deletedCount > 0 && (deletedState[i] & SPLAT_DELETED)) continue;
     const row = dataStart + i * stride;
-    const p3 = i * 3, p4 = i * 4;
+    const p3 = dst * 3, p4 = dst * 4;
     pos[p3] = read(row, px); pos[p3 + 1] = read(row, py); pos[p3 + 2] = read(row, pz);
     logScale[p3] = read(row, ps0); logScale[p3 + 1] = read(row, ps1); logScale[p3 + 2] = read(row, ps2);
-    alpha[i] = sigmoid(read(row, pop));
+    alpha[dst] = sigmoid(read(row, pop));
     rgb[p3] = pdc0 ? 0.5 + SH_DC * read(row, pdc0) : 0.5;
     rgb[p3 + 1] = pdc1 ? 0.5 + SH_DC * read(row, pdc1) : 0.5;
     rgb[p3 + 2] = pdc2 ? 0.5 + SH_DC * read(row, pdc2) : 0.5;
@@ -207,18 +223,19 @@ function decodePlyBuffer(buffer) {
       quat[p4] = 1;
     }
     if (shN) {
-      const base = i * shDim;
+      const base = dst * shDim;
       for (let k = 0; k < shCoeffs; k++) {
         shN[base + k * 3] = read(row, shRest[k]);
         shN[base + k * 3 + 1] = read(row, shRest[shCoeffs + k]);
         shN[base + k * 3 + 2] = read(row, shRest[shCoeffs * 2 + k]);
       }
     }
+    dst++;
   }
-  return { count, pos, logScale, quat, rgb, alpha, shN, shDim, shCoeffs, antialiased };
+  return { count: outCount, origCount: count, deletedCount, pos, logScale, quat, rgb, alpha, shN, shDim, shCoeffs, antialiased };
 }
 
-function decodeSog2Buffer(buffer, filterIsolated) {
+function decodeSog2Buffer(buffer, filterIsolated, deletedState = null) {
   const view = new DataView(buffer);
   if (view.getUint32(0, true) !== SOG2_MAGIC) throw new Error('无效的 SOG2 帧');
   const count = view.getUint32(4, true);
@@ -244,44 +261,49 @@ function decodeSog2Buffer(buffer, filterIsolated) {
   const sh0Idx = new Uint8Array(buffer, off, count * 4); off += count * 4;
   const shNCentroids = hasShN ? new Uint8Array(buffer, off, shNCount * shRowBytes) : null;
 
-  const occupied = filterIsolated ? occupiedSogCells(count, meansLabel, sh0Idx, lut) : null;
-  const pos = new Float32Array(count * 3);
-  const scale = new Float32Array(count * 3);
-  const quat = new Float32Array(count * 4);
-  const rgb = new Float32Array(count * 3);
-  const alpha = new Float32Array(count);
-  const shN = hasShN ? new Float32Array(count * shDim) : null;
+  const deletedCount = countDeletedFlags(deletedState, count);
+  const outCount = count - deletedCount;
+  const occupied = filterIsolated ? occupiedSogCells(count, meansLabel, sh0Idx, lut, deletedCount > 0 ? deletedState : null) : null;
+  const pos = new Float32Array(outCount * 3);
+  const scale = new Float32Array(outCount * 3);
+  const quat = new Float32Array(outCount * 4);
+  const rgb = new Float32Array(outCount * 3);
+  const alpha = new Float32Array(outCount);
+  const shN = hasShN ? new Float32Array(outCount * shDim) : null;
   const decAxis = (q, lo, sp) => {
     const v = lo + (q / 65535) * sp;
     return v >= 0 ? Math.expm1(v) : -Math.expm1(-v);
   };
 
+  let dst = 0;
   for (let i = 0; i < count; i++) {
-    const p3 = i * 3, p4 = i * 4;
-    pos[p3] = decAxis(meansLabel[p4], min0, sp0);
-    pos[p3 + 1] = decAxis(meansLabel[p4 + 1], min1, sp1);
-    pos[p3 + 2] = decAxis(meansLabel[p4 + 2], min2, sp2);
-    scale[p3] = lut[scaleIdx[p4] * 4];
-    scale[p3 + 1] = lut[scaleIdx[p4 + 1] * 4];
-    scale[p3 + 2] = lut[scaleIdx[p4 + 2] * 4];
-    rgb[p3] = lut[sh0Idx[p4] * 4 + 1];
-    rgb[p3 + 1] = lut[sh0Idx[p4 + 1] * 4 + 1];
-    rgb[p3 + 2] = lut[sh0Idx[p4 + 2] * 4 + 1];
-    alpha[i] = (!occupied || occupied[sogCell(meansLabel, p4)]) ? lut[sh0Idx[p4 + 3] * 4 + 3] : 0;
-    decodeSogQuat(quatMeta[p4], quatMeta[p4 + 1], quatMeta[p4 + 2], quatMeta[p4 + 3], quatEncoding, quat, p4);
+    if (deletedCount > 0 && (deletedState[i] & SPLAT_DELETED)) continue;
+    const s4 = i * 4, p3 = dst * 3, p4 = dst * 4;
+    pos[p3] = decAxis(meansLabel[s4], min0, sp0);
+    pos[p3 + 1] = decAxis(meansLabel[s4 + 1], min1, sp1);
+    pos[p3 + 2] = decAxis(meansLabel[s4 + 2], min2, sp2);
+    scale[p3] = lut[scaleIdx[s4] * 4];
+    scale[p3 + 1] = lut[scaleIdx[s4 + 1] * 4];
+    scale[p3 + 2] = lut[scaleIdx[s4 + 2] * 4];
+    rgb[p3] = lut[sh0Idx[s4] * 4 + 1];
+    rgb[p3 + 1] = lut[sh0Idx[s4 + 1] * 4 + 1];
+    rgb[p3 + 2] = lut[sh0Idx[s4 + 2] * 4 + 1];
+    alpha[dst] = (!occupied || occupied[sogCell(meansLabel, s4)]) ? lut[sh0Idx[s4 + 3] * 4 + 3] : 0;
+    decodeSogQuat(quatMeta[s4], quatMeta[s4 + 1], quatMeta[s4 + 2], quatMeta[s4 + 3], quatEncoding, quat, p4);
     if (shN) {
-      const label = meansLabel[p4 + 3] + ((flags & 1) ? (quatMeta[p4 + 3] << 16) : 0);
+      const label = meansLabel[s4 + 3] + ((flags & 1) ? (quatMeta[s4 + 3] << 16) : 0);
       const srcBase = label * shRowBytes;
-      const dstBase = i * shDim;
+      const dstBase = dst * shDim;
       for (let d = 0; d < shDim; d++) {
         shN[dstBase + d] = lut[shNCentroids[srcBase + d] * 4 + 2];
       }
     }
+    dst++;
   }
-  return { count, pos, scale, quat, rgb, alpha, shN, shDim, shCoeffs, antialiased: (flags & 2) !== 0 };
+  return { count: outCount, origCount: count, deletedCount, pos, scale, quat, rgb, alpha, shN, shDim, shCoeffs, antialiased: (flags & 2) !== 0 };
 }
 
-function decode4dv1Buffer(buffer) {
+function decode4dv1Buffer(buffer, deletedState = null) {
   const view = new DataView(buffer);
   if (view.getUint32(0, true) !== CHUNK4DV_MAGIC) throw new Error('无效的 4DV1 帧');
   const count = view.getUint32(4, true);
@@ -295,27 +317,31 @@ function decode4dv1Buffer(buffer) {
   const packed = new Uint32Array(buffer, off, count * 4); off += count * 16;
   const rawSh = shDim > 0 ? new Uint8Array(buffer, off, count * shDim) : null;
 
-  const pos = new Float32Array(count * 3);
-  const logScale = new Float32Array(count * 3);
-  const quat = new Float32Array(count * 4);
-  const rgb = new Float32Array(count * 3);
-  const alpha = new Float32Array(count);
-  const shN = shDim > 0 ? new Float32Array(count * shDim) : null;
+  const deletedCount = countDeletedFlags(deletedState, count);
+  const outCount = count - deletedCount;
+  const pos = new Float32Array(outCount * 3);
+  const logScale = new Float32Array(outCount * 3);
+  const quat = new Float32Array(outCount * 4);
+  const rgb = new Float32Array(outCount * 3);
+  const alpha = new Float32Array(outCount);
+  const shN = shDim > 0 ? new Float32Array(outCount * shDim) : null;
 
+  let dst = 0;
   for (let i = 0; i < count; i++) {
+    if (deletedCount > 0 && (deletedState[i] & SPLAT_DELETED)) continue;
     const c = (i >>> 8) * 20;
-    const p3 = i * 3, p4 = i * 4;
-    const pw = packed[p4];
+    const s4 = i * 4, p3 = dst * 3, p4 = dst * 4;
+    const pw = packed[s4];
     pos[p3] = chunks[c] + (chunks[c + 3] - chunks[c]) * ((pw >>> 21) / 2047);
     pos[p3 + 1] = chunks[c + 1] + (chunks[c + 4] - chunks[c + 1]) * (((pw >>> 11) & 1023) / 1023);
     pos[p3 + 2] = chunks[c + 2] + (chunks[c + 5] - chunks[c + 2]) * ((pw & 2047) / 2047);
 
-    const sw = packed[p4 + 2];
+    const sw = packed[s4 + 2];
     logScale[p3] = chunks[c + 6] + (chunks[c + 9] - chunks[c + 6]) * ((sw >>> 21) / 2047);
     logScale[p3 + 1] = chunks[c + 7] + (chunks[c + 10] - chunks[c + 7]) * (((sw >>> 11) & 1023) / 1023);
     logScale[p3 + 2] = chunks[c + 8] + (chunks[c + 11] - chunks[c + 8]) * ((sw & 2047) / 2047);
 
-    const rw = packed[p4 + 1];
+    const rw = packed[s4 + 1];
     const kMax = rw >>> 30;
     const q0 = (((rw >>> 20) & 1023) / 1023 - 0.5) * 2 * INV_SQRT2;
     const q1 = (((rw >>> 10) & 1023) / 1023 - 0.5) * 2 * INV_SQRT2;
@@ -326,30 +352,35 @@ function decode4dv1Buffer(buffer) {
     else if (kMax === 2) { quat[p4] = q0; quat[p4 + 1] = q1; quat[p4 + 2] = m; quat[p4 + 3] = q2; }
     else { quat[p4] = q0; quat[p4 + 1] = q1; quat[p4 + 2] = q2; quat[p4 + 3] = m; }
 
-    const cw = packed[p4 + 3];
+    const cw = packed[s4 + 3];
     rgb[p3] = chunks[c + 12] + (chunks[c + 15] - chunks[c + 12]) * ((cw >>> 24) / 255);
     rgb[p3 + 1] = chunks[c + 13] + (chunks[c + 16] - chunks[c + 13]) * (((cw >>> 16) & 255) / 255);
     rgb[p3 + 2] = chunks[c + 14] + (chunks[c + 17] - chunks[c + 14]) * (((cw >>> 8) & 255) / 255);
-    alpha[i] = (cw & 255) / 255;
+    alpha[dst] = (cw & 255) / 255;
 
     if (shN) {
       const shLo = chunks[c + 18];
       const shSc = (chunks[c + 19] - shLo) / 255;
-      const base = i * shDim;
-      for (let k = 0; k < shDim; k++) shN[base + k] = shLo + rawSh[base + k] * shSc;
+      const srcBase = i * shDim, dstBase = dst * shDim;
+      for (let k = 0; k < shDim; k++) shN[dstBase + k] = shLo + rawSh[srcBase + k] * shSc;
     }
+    dst++;
   }
-  return { count, pos, logScale, quat, rgb, alpha, shN, shDim, shCoeffs, antialiased: (flags & 2) !== 0 };
+  return { count: outCount, origCount: count, deletedCount, pos, logScale, quat, rgb, alpha, shN, shDim, shCoeffs, antialiased: (flags & 2) !== 0 };
 }
 
 self.onmessage = ({ data }) => {
   try {
     if (data.type === 'merge') {
-      const { requestId, slotKey, codec, buffer, maxPoints, filterIsolated, cameraBack, mergeOpts } = data;
+      const { requestId, slotKey, codec, buffer, maxPoints, filterIsolated, deletedState, cameraBack, mergeOpts } = data;
       let decoded;
-      if (codec === 'chunk-4dv') decoded = decode4dv1Buffer(buffer);
-      else if (codec === 'sog-quantized') decoded = decodeSog2Buffer(buffer, Boolean(filterIsolated));
-      else decoded = decodePlyBuffer(buffer);
+      if (codec === 'chunk-4dv') decoded = decode4dv1Buffer(buffer, deletedState || null);
+      else if (codec === 'sog-quantized') decoded = decodeSog2Buffer(buffer, Boolean(filterIsolated), deletedState || null);
+      else decoded = decodePlyBuffer(buffer, deletedState || null);
+
+      if (decoded.count <= 0) {
+        throw new Error('清理后剩余 0 个点，无法合并预览');
+      }
 
       const merged = self.MomentMergeCore.mergeGaussiansToBudget({
         ...decoded,
@@ -357,6 +388,12 @@ self.onmessage = ({ data }) => {
         filterIsolated: Boolean(filterIsolated),
         ...(mergeOpts || {}),
       });
+      merged.stats = {
+        ...merged.stats,
+        inputCount: decoded.origCount ?? decoded.count,
+        cleanedCount: decoded.count,
+        deletedCount: decoded.deletedCount ?? 0,
+      };
 
       const M = merged.count;
       const rows = Math.max(1, Math.ceil(M / TEX_WIDTH));

@@ -27,6 +27,17 @@ const CHUNK4DV_MAGIC = 0x31564434;
 const TEX_WIDTH = 1024;
 const CELL_ROW = 18;
 const CELL_LAYER = CELL_ROW * CELL_ROW;
+const SPLAT_DELETED = 8;
+
+function countDeletedFlags(deletedState, count) {
+  if (!deletedState) return 0;
+  const len = Math.min(count, deletedState.length);
+  let del = 0;
+  for (let i = 0; i < len; i++) {
+    if (deletedState[i] & SPLAT_DELETED) del++;
+  }
+  return del;
+}
 
 const OPACITY_MODES = {
   'optical-area': 0,
@@ -1813,13 +1824,14 @@ function sogCell(labels, p4) {
     CELL_LAYER * (1 + (labels[p4 + 2] >>> 12));
 }
 
-function occupiedSogCells(count, meansLabel, sh0, lut) {
+function occupiedSogCells(count, meansLabel, sh0, lut, deletedState = null) {
   const totalCells = CELL_LAYER * CELL_ROW;
   const sizes = new Uint32Array(totalCells);
   const solid = new Uint8Array(totalCells);
   const keep = new Uint8Array(totalCells);
   let visible = 0;
-  for (let i = 0; i < count * 4; i += 4) {
+  for (let idx = 0, i = 0; idx < count; idx++, i += 4) {
+    if (deletedState && (deletedState[idx] & SPLAT_DELETED)) continue;
     const alpha = lut[sh0[i + 3] * 4 + 3];
     if (!(alpha >= MIN_VISIBLE_ALPHA)) continue;
     const cell = sogCell(meansLabel, i);
@@ -1838,7 +1850,7 @@ function occupiedSogCells(count, meansLabel, sh0, lut) {
   return rejected > 0 && rejected <= visible * 0.005 ? keep : null;
 }
 
-function decodePlyFrame(buffer) {
+function decodePlyFrame(buffer, deletedState = null) {
   const bytes = new Uint8Array(buffer, 0, Math.min(buffer.byteLength, 16384));
   let scan = '';
   for (let i = 0; i < bytes.length; i++) scan += String.fromCharCode(bytes[i]);
@@ -1881,19 +1893,23 @@ function decodePlyFrame(buffer) {
   const shDim = [0, 9, 24, 45].includes(shRest.length) ? shRest.length : 0;
   const shCoeffs = shDim / 3;
 
-  const pos = new Float32Array(count * 3);
-  const logScale = new Float32Array(count * 3);
-  const quat = new Float32Array(count * 4);
-  const rgb = new Float32Array(count * 3);
-  const alpha = new Float32Array(count);
-  const shN = shDim > 0 ? new Float32Array(count * shDim) : null;
+  const deletedCount = countDeletedFlags(deletedState, count);
+  const outCount = count - deletedCount;
+  const pos = new Float32Array(outCount * 3);
+  const logScale = new Float32Array(outCount * 3);
+  const quat = new Float32Array(outCount * 4);
+  const rgb = new Float32Array(outCount * 3);
+  const alpha = new Float32Array(outCount);
+  const shN = shDim > 0 ? new Float32Array(outCount * shDim) : null;
 
+  let dst = 0;
   for (let i = 0; i < count; i++) {
+    if (deletedCount > 0 && (deletedState[i] & SPLAT_DELETED)) continue;
     const row = dataStart + i * stride;
-    const p3 = i * 3, p4 = i * 4;
+    const p3 = dst * 3, p4 = dst * 4;
     pos[p3] = read(row, px); pos[p3 + 1] = read(row, py); pos[p3 + 2] = read(row, pz);
     logScale[p3] = read(row, ps0); logScale[p3 + 1] = read(row, ps1); logScale[p3 + 2] = read(row, ps2);
-    alpha[i] = sigmoid(read(row, pop));
+    alpha[dst] = sigmoid(read(row, pop));
     rgb[p3] = pdc0 ? 0.5 + SH_DC * read(row, pdc0) : 0.5;
     rgb[p3 + 1] = pdc1 ? 0.5 + SH_DC * read(row, pdc1) : 0.5;
     rgb[p3 + 2] = pdc2 ? 0.5 + SH_DC * read(row, pdc2) : 0.5;
@@ -1904,18 +1920,19 @@ function decodePlyFrame(buffer) {
       quat[p4] = 1;
     }
     if (shN) {
-      const base = i * shDim;
+      const base = dst * shDim;
       for (let k = 0; k < shCoeffs; k++) {
         shN[base + k * 3] = read(row, shRest[k]);
         shN[base + k * 3 + 1] = read(row, shRest[shCoeffs + k]);
         shN[base + k * 3 + 2] = read(row, shRest[shCoeffs * 2 + k]);
       }
     }
+    dst++;
   }
-  return { count, pos, logScale, quat, rgb, alpha, shN, shDim, shCoeffs, antialiased };
+  return { count: outCount, origCount: count, deletedCount, pos, logScale, quat, rgb, alpha, shN, shDim, shCoeffs, antialiased };
 }
 
-function decodeSog2Frame(buffer, filterIsolated) {
+function decodeSog2Frame(buffer, filterIsolated, deletedState = null) {
   const view = new DataView(buffer);
   if (view.getUint32(0, true) !== SOG2_MAGIC) throw new Error('无效的 SOG2 帧');
   const count = view.getUint32(4, true);
@@ -1941,41 +1958,46 @@ function decodeSog2Frame(buffer, filterIsolated) {
   const sh0Idx = new Uint8Array(buffer, off, count * 4); off += count * 4;
   const shNCentroids = hasShN ? new Uint8Array(buffer, off, shNCount * shRowBytes) : null;
 
-  const occupied = filterIsolated ? occupiedSogCells(count, meansLabel, sh0Idx, lut) : null;
-  const pos = new Float32Array(count * 3);
-  const scale = new Float32Array(count * 3);
-  const quat = new Float32Array(count * 4);
-  const rgb = new Float32Array(count * 3);
-  const alpha = new Float32Array(count);
-  const shN = hasShN ? new Float32Array(count * shDim) : null;
+  const deletedCount = countDeletedFlags(deletedState, count);
+  const outCount = count - deletedCount;
+  const occupied = filterIsolated ? occupiedSogCells(count, meansLabel, sh0Idx, lut, deletedCount > 0 ? deletedState : null) : null;
+  const pos = new Float32Array(outCount * 3);
+  const scale = new Float32Array(outCount * 3);
+  const quat = new Float32Array(outCount * 4);
+  const rgb = new Float32Array(outCount * 3);
+  const alpha = new Float32Array(outCount);
+  const shN = hasShN ? new Float32Array(outCount * shDim) : null;
   const decAxis = (q, lo, sp) => {
     const v = lo + (q / 65535) * sp;
     return v >= 0 ? Math.expm1(v) : -Math.expm1(-v);
   };
 
+  let dst = 0;
   for (let i = 0; i < count; i++) {
-    const p3 = i * 3, p4 = i * 4;
-    pos[p3] = decAxis(meansLabel[p4], min0, sp0);
-    pos[p3 + 1] = decAxis(meansLabel[p4 + 1], min1, sp1);
-    pos[p3 + 2] = decAxis(meansLabel[p4 + 2], min2, sp2);
-    scale[p3] = lut[scaleIdx[p4] * 4];
-    scale[p3 + 1] = lut[scaleIdx[p4 + 1] * 4];
-    scale[p3 + 2] = lut[scaleIdx[p4 + 2] * 4];
-    rgb[p3] = lut[sh0Idx[p4] * 4 + 1];
-    rgb[p3 + 1] = lut[sh0Idx[p4 + 1] * 4 + 1];
-    rgb[p3 + 2] = lut[sh0Idx[p4 + 2] * 4 + 1];
-    alpha[i] = (!occupied || occupied[sogCell(meansLabel, p4)]) ? lut[sh0Idx[p4 + 3] * 4 + 3] : 0;
-    decodeSogQuat(quatMeta[p4], quatMeta[p4 + 1], quatMeta[p4 + 2], quatMeta[p4 + 3], quatEncoding, quat, p4);
+    if (deletedCount > 0 && (deletedState[i] & SPLAT_DELETED)) continue;
+    const s4 = i * 4, p3 = dst * 3, p4 = dst * 4;
+    pos[p3] = decAxis(meansLabel[s4], min0, sp0);
+    pos[p3 + 1] = decAxis(meansLabel[s4 + 1], min1, sp1);
+    pos[p3 + 2] = decAxis(meansLabel[s4 + 2], min2, sp2);
+    scale[p3] = lut[scaleIdx[s4] * 4];
+    scale[p3 + 1] = lut[scaleIdx[s4 + 1] * 4];
+    scale[p3 + 2] = lut[scaleIdx[s4 + 2] * 4];
+    rgb[p3] = lut[sh0Idx[s4] * 4 + 1];
+    rgb[p3 + 1] = lut[sh0Idx[s4 + 1] * 4 + 1];
+    rgb[p3 + 2] = lut[sh0Idx[s4 + 2] * 4 + 1];
+    alpha[dst] = (!occupied || occupied[sogCell(meansLabel, s4)]) ? lut[sh0Idx[s4 + 3] * 4 + 3] : 0;
+    decodeSogQuat(quatMeta[s4], quatMeta[s4 + 1], quatMeta[s4 + 2], quatMeta[s4 + 3], quatEncoding, quat, p4);
     if (shN) {
-      const label = meansLabel[p4 + 3] + ((flags & 1) ? (quatMeta[p4 + 3] << 16) : 0);
+      const label = meansLabel[s4 + 3] + ((flags & 1) ? (quatMeta[s4 + 3] << 16) : 0);
       const srcBase = label * shRowBytes;
-      const dstBase = i * shDim;
+      const dstBase = dst * shDim;
       for (let d = 0; d < shDim; d++) {
         shN[dstBase + d] = lut[shNCentroids[srcBase + d] * 4 + 2];
       }
     }
+    dst++;
   }
-  return { count, pos, scale, quat, rgb, alpha, shN, shDim, shCoeffs, antialiased: (flags & 2) !== 0 };
+  return { count: outCount, origCount: count, deletedCount, pos, scale, quat, rgb, alpha, shN, shDim, shCoeffs, antialiased: (flags & 2) !== 0 };
 }
 
 /**
@@ -2096,7 +2118,7 @@ export function buildIsolatedOutlierMask({ count, pos, alpha, validMask = null }
   return { keepMask, kept, removed, visible, comps: curComp, maxCompPts };
 }
 
-function decode4dv1CpuForWebgpu(rawBytes) {
+function decode4dv1CpuForWebgpu(rawBytes, deletedState = null) {
   const view = new DataView(rawBytes.buffer, rawBytes.byteOffset, rawBytes.byteLength);
   if (rawBytes.byteLength < 32 || view.getUint32(0, true) !== CHUNK4DV_MAGIC) {
     throw new Error('无效的 4DV1 帧头');
@@ -2119,27 +2141,31 @@ function decode4dv1CpuForWebgpu(rawBytes) {
   const packed = new Uint32Array(rawBytes.buffer, rawBytes.byteOffset + off, count * 4); off += count * 16;
   const rawSh = shDim > 0 ? new Uint8Array(rawBytes.buffer, rawBytes.byteOffset + off, count * shDim) : null;
 
-  const pos = new Float32Array(count * 3);
-  const logScale = new Float32Array(count * 3);
-  const quat = new Float32Array(count * 4);
-  const rgb = new Float32Array(count * 3);
-  const alpha = new Float32Array(count);
-  const shN = shDim > 0 ? new Float32Array(count * shDim) : null;
+  const deletedCount = countDeletedFlags(deletedState, count);
+  const outCount = count - deletedCount;
+  const pos = new Float32Array(outCount * 3);
+  const logScale = new Float32Array(outCount * 3);
+  const quat = new Float32Array(outCount * 4);
+  const rgb = new Float32Array(outCount * 3);
+  const alpha = new Float32Array(outCount);
+  const shN = shDim > 0 ? new Float32Array(outCount * shDim) : null;
 
+  let dst = 0;
   for (let i = 0; i < count; i++) {
+    if (deletedCount > 0 && (deletedState[i] & SPLAT_DELETED)) continue;
     const c = (i >>> 8) * 20;
-    const p3 = i * 3, p4 = i * 4;
-    const pw = packed[p4];
+    const s4 = i * 4, p3 = dst * 3, p4 = dst * 4;
+    const pw = packed[s4];
     pos[p3] = chunks[c] + (chunks[c + 3] - chunks[c]) * ((pw >>> 21) / 2047);
     pos[p3 + 1] = chunks[c + 1] + (chunks[c + 4] - chunks[c + 1]) * (((pw >>> 11) & 1023) / 1023);
     pos[p3 + 2] = chunks[c + 2] + (chunks[c + 5] - chunks[c + 2]) * ((pw & 2047) / 2047);
 
-    const sw = packed[p4 + 2];
+    const sw = packed[s4 + 2];
     logScale[p3] = chunks[c + 6] + (chunks[c + 9] - chunks[c + 6]) * ((sw >>> 21) / 2047);
     logScale[p3 + 1] = chunks[c + 7] + (chunks[c + 10] - chunks[c + 7]) * (((sw >>> 11) & 1023) / 1023);
     logScale[p3 + 2] = chunks[c + 8] + (chunks[c + 11] - chunks[c + 8]) * ((sw & 2047) / 2047);
 
-    const rw = packed[p4 + 1];
+    const rw = packed[s4 + 1];
     const kMax = rw >>> 30;
     const q0 = (((rw >>> 20) & 1023) / 1023 - 0.5) * 2 * INV_SQRT2;
     const q1 = (((rw >>> 10) & 1023) / 1023 - 0.5) * 2 * INV_SQRT2;
@@ -2150,20 +2176,21 @@ function decode4dv1CpuForWebgpu(rawBytes) {
     else if (kMax === 2) { quat[p4] = q0; quat[p4 + 1] = q1; quat[p4 + 2] = m; quat[p4 + 3] = q2; }
     else { quat[p4] = q0; quat[p4 + 1] = q1; quat[p4 + 2] = q2; quat[p4 + 3] = m; }
 
-    const cw = packed[p4 + 3];
+    const cw = packed[s4 + 3];
     rgb[p3] = chunks[c + 12] + (chunks[c + 15] - chunks[c + 12]) * ((cw >>> 24) / 255);
     rgb[p3 + 1] = chunks[c + 13] + (chunks[c + 16] - chunks[c + 13]) * (((cw >>> 16) & 255) / 255);
     rgb[p3 + 2] = chunks[c + 14] + (chunks[c + 17] - chunks[c + 14]) * (((cw >>> 8) & 255) / 255);
-    alpha[i] = (cw & 255) / 255;
+    alpha[dst] = (cw & 255) / 255;
 
     if (shN) {
       const shLo = chunks[c + 18];
       const shSc = (chunks[c + 19] - shLo) / 255;
-      const base = i * shDim;
-      for (let k = 0; k < shDim; k++) shN[base + k] = shLo + rawSh[base + k] * shSc;
+      const srcBase = i * shDim, dstBase = dst * shDim;
+      for (let k = 0; k < shDim; k++) shN[dstBase + k] = shLo + rawSh[srcBase + k] * shSc;
     }
+    dst++;
   }
-  return { count, pos, logScale, quat, rgb, alpha, shN, shBands, shDim, shCoeffs, flags, antialiased: (flags & 2) !== 0 };
+  return { count: outCount, origCount: count, deletedCount, pos, logScale, quat, rgb, alpha, shN, shBands, shDim, shCoeffs, flags, antialiased: (flags & 2) !== 0 };
 }
 
 function formatAdapterLabel(info) {
@@ -3122,8 +3149,9 @@ export class WebGpuMomentMergeEngine {
 
   /**
    * Full GPU v4 4DV1 pipeline: raw 4DV1 -> GPU decode -> GPU merge -> GPU 30-bit Morton -> GPU 4DV1 pack.
+   * When `deletedState` marks SPLAT_DELETED points, they are stripped before isolated-outlier filtering and merge.
    */
-  merge4dv1Frame(rawInput, { maxPoints = 0, ...opts } = {}) {
+  merge4dv1Frame(rawInput, { maxPoints = 0, deletedState = null, ...opts } = {}) {
     return this._enqueue(async () => {
       if (this.lost) throw new Error('WebGPU device lost');
       const t0 = performance.now();
@@ -3135,12 +3163,18 @@ export class WebGpuMomentMergeEngine {
       if (rawBytes.byteLength < 32 || view.getUint32(0, true) !== CHUNK4DV_MAGIC) {
         throw new Error('无效的 4DV1 帧头');
       }
-  const inCount = view.getUint32(4, true);
+      const inCount = view.getUint32(4, true);
       const filterIso = Boolean(opts.filterIsolated);
-      if (!filterIso && (!(budget > 0) || inCount <= budget)) {
+      const deletedCount = countDeletedFlags(deletedState, inCount);
+      if (deletedCount >= inCount) {
+        throw new Error('清理后剩余 0 个点');
+      }
+      if (deletedCount === 0 && !filterIso && (!(budget > 0) || inCount <= budget)) {
         return {
           frameBuf: rawBytes,
           inPoints: inCount,
+          cleanedPoints: inCount,
+          deletedPoints: 0,
           outPoints: inCount,
           pruned: false,
           stats: { backend: 'webgpu', adapterLabel: this.adapterLabel, elapsedMs: +(performance.now() - t0).toFixed(2) },
@@ -3151,37 +3185,54 @@ export class WebGpuMomentMergeEngine {
       let bounds;
       let medianR;
       let effBudget = budget;
-      if (filterIso) {
-        const cpuDec = decode4dv1CpuForWebgpu(rawBytes);
+      let cleanedCount = inCount;
+      let runMergeCore = true;
+      let directSoa = null;
+      if (filterIso || deletedCount > 0) {
+        const cpuDec = decode4dv1CpuForWebgpu(rawBytes, deletedCount > 0 ? deletedState : null);
+        cleanedCount = cpuDec.count;
         let isoRemoved = 0;
-        const iso = buildIsolatedOutlierMask({ count: cpuDec.count, pos: cpuDec.pos, alpha: cpuDec.alpha });
-        if (iso) {
-          isoRemoved = iso.removed;
-          for (let i = 0; i < cpuDec.count; i++) if (!iso.keepMask[i]) cpuDec.alpha[i] = 0;
+        if (filterIso) {
+          const iso = buildIsolatedOutlierMask({ count: cpuDec.count, pos: cpuDec.pos, alpha: cpuDec.alpha });
+          if (iso) {
+            isoRemoved = iso.removed;
+            for (let i = 0; i < cpuDec.count; i++) if (!iso.keepMask[i]) cpuDec.alpha[i] = 0;
+          }
         }
         let vis = 0;
         for (let i = 0; i < cpuDec.count; i++) if (cpuDec.alpha[i] >= MIN_VISIBLE_ALPHA) vis++;
-        if (budget > 0 && vis <= budget && isoRemoved === 0) {
+        if (deletedCount === 0 && budget > 0 && vis <= budget && isoRemoved === 0) {
           return {
             frameBuf: rawBytes,
-            inPoints: cpuDec.count,
-            outPoints: cpuDec.count,
+            inPoints: inCount,
+            cleanedPoints: inCount,
+            deletedPoints: 0,
+            outPoints: inCount,
             pruned: false,
             stats: { backend: 'webgpu', adapterLabel: this.adapterLabel, elapsedMs: +(performance.now() - t0).toFixed(2) },
           };
         }
-        effBudget = budget > 0 ? budget : vis;
+        if (vis <= 0) throw new Error('清理后剩余 0 个点');
+        effBudget = budget > 0 ? Math.min(budget, vis) : vis;
         cfg.maxPoints = effBudget;
+        if (!(budget > 0) || (vis <= budget && isoRemoved === 0)) {
+          // Clean-only (no budget merge needed): upload directly to gGeom/gColorQuat/wShN and pack on GPU without Stage 1 prune
+          runMergeCore = false;
+          directSoa = cpuDec;
+        }
         bounds = estimateCoreBoundsFromSoa(cpuDec.count, cpuDec.pos, cpuDec.alpha);
         medianR = estimateMedianRadiusFromSoa(cpuDec.count, null, cpuDec.logScale, cpuDec.alpha, bounds.span);
         this._uploadSoaInput({ ...cpuDec, shStride: cpuDec.shDim });
-        dec = { count: cpuDec.count, shBands: cpuDec.shBands, shDim: cpuDec.shDim, flags: cpuDec.flags };
+        dec = { count: cpuDec.count, origCount: inCount, shBands: cpuDec.shBands, shDim: cpuDec.shDim, flags: cpuDec.flags };
       } else {
         dec = await this._decode4dv1OnGpu(rawBytes);
+        dec.origCount = dec.count;
         if (dec.visibleCount <= budget) {
           return {
             frameBuf: rawBytes,
             inPoints: dec.count,
+            cleanedPoints: dec.count,
+            deletedPoints: 0,
             outPoints: dec.count,
             pruned: false,
             stats: { backend: 'webgpu', adapterLabel: this.adapterLabel, elapsedMs: +(performance.now() - t0).toFixed(2) },
@@ -3192,14 +3243,43 @@ export class WebGpuMomentMergeEngine {
         medianR = sampled.medianR;
       }
 
-      const core = await this._runMergeCoreOnDevice({
-        count: dec.count,
-        shDim: dec.shDim,
-        hasShLabels: false,
-        bounds,
-        medianR,
-        cfg,
-      });
+      let core;
+      if (runMergeCore) {
+        core = await this._runMergeCoreOnDevice({
+          count: dec.count,
+          shDim: dec.shDim,
+          hasShLabels: false,
+          bounds,
+          medianR,
+          cfg,
+        });
+      } else {
+        const N = directSoa.count;
+        const gGeom = this._ensureBuf('gGeom', N * 32);
+        const gColorQuat = this._ensureBuf('gColorQuat', N * 32);
+        const gCovNorm = this._ensureBuf('gCovNorm', N * 32);
+        const gAlive = this._ensureBuf('gAlive', N * 4);
+        const activeIdsA = this._ensureBuf('activeIdsA', N * 4);
+        const survivorSrcIdx = this._ensureBuf('survivorSrcIdx', N * 4);
+        const wShN = dec.shDim > 0 ? this._ensureBuf('wShN', N * dec.shDim * 4) : this.dummyRwBufA;
+        const wShLabels = this.dummyRwBufB;
+        const seqIds = new Uint32Array(N);
+        for (let i = 0; i < N; i++) seqIds[i] = i;
+        this.device.queue.writeBuffer(survivorSrcIdx, 0, seqIds);
+        const inGeom = this.buffers.get('inGeom').buf;
+        const inColorQuat = this.buffers.get('inColorQuat').buf;
+        const inShN = dec.shDim > 0 ? this.buffers.get('inShN').buf : this.dummyRoBuf;
+        const encInit = this.device.createCommandEncoder();
+        const bgInit = this._bind(this.bgls.initWorking, [survivorSrcIdx, inGeom, inColorQuat, gGeom, gColorQuat, gCovNorm, gAlive]);
+        const uInit = this._allocUniform((u32, f32, b) => { u32[b + 0] = N; u32[b + 1] = 0; f32[b + 2] = 1.0; });
+        this._dispatch(encInit, this.pipelines.initWorking, bgInit, uInit, Math.ceil(N / 256));
+        const bgIds = this._bind(this.bgls.initIdsAndSh, [survivorSrcIdx, inShN, this.dummyRoBuf, activeIdsA, wShN, wShLabels]);
+        const uIds = this._allocUniform((u32, _f, b) => { u32[b + 0] = N; u32[b + 1] = dec.shDim; u32[b + 2] = 0; });
+        this._dispatch(encInit, this.pipelines.initIdsAndSh, bgIds, uIds, Math.ceil(N / 256));
+        this._flushUniforms();
+        this.device.queue.submit([encInit.finish()]);
+        core = { M: N, activeIdsBuf: activeIdsA, stage1Pruned: 0, stage3Merges: 0, rounds: 0 };
+      }
 
       const M = core.M;
       if (M <= 0) {
@@ -3282,13 +3362,17 @@ export class WebGpuMomentMergeEngine {
 
       return {
         frameBuf,
-        inPoints: dec.count,
+        inPoints: inCount,
+        cleanedPoints: cleanedCount,
+        deletedPoints: deletedCount,
         outPoints: M,
-        pruned: M < dec.count,
+        pruned: M < inCount,
         stats: {
           backend: 'webgpu',
           adapterLabel: this.adapterLabel,
-          inputCount: dec.count,
+          inputCount: inCount,
+          cleanedCount,
+          deletedCount,
           outputCount: M,
           targetBudget: budget,
           stage1Pruned: core.stage1Pruned,
@@ -3302,92 +3386,32 @@ export class WebGpuMomentMergeEngine {
 
   /**
    * Real-time Viewer Preview fast path: outputs Float textures ready for `ARGaussianRenderer.uploadStaticSlot`.
+   * Respects `deletedState` (SPLAT_DELETED bit 8) across 4DV1, SOG2, and PLY before isolated filtering and merge.
    */
-  mergeFrameForViewer({ codec, buffer, maxPoints, filterIsolated = false, cameraBack = [0, 0, 1], mergeOpts = {} }) {
+  mergeFrameForViewer({ codec, buffer, maxPoints, filterIsolated = false, deletedState = null, cameraBack = [0, 0, 1], mergeOpts = {} }) {
     return this._enqueue(async () => {
       if (this.lost) throw new Error('WebGPU device lost');
       const t0 = performance.now();
       const cfg = { ...WEBGPU_MERGE_DEFAULTS, ...mergeOpts, maxPoints };
+      const budget = Math.floor(Number(maxPoints) || 0);
+      const hasDeletedInput = Boolean(deletedState && countDeletedFlags(deletedState, deletedState.length) > 0);
       let M = 0;
       let dense = null;
+      let directDecoded = null;
       let shCoeffs = 0;
       let shDim = 0;
       let antialiased = false;
       let coreStats = null;
 
-      if (codec === 'chunk-4dv') {
+      if (codec === 'chunk-4dv' && !filterIsolated && !hasDeletedInput) {
         const rawBytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
-        if (filterIsolated) {
-          const decoded = decode4dv1CpuForWebgpu(rawBytes);
-          const iso = buildIsolatedOutlierMask({ count: decoded.count, pos: decoded.pos, alpha: decoded.alpha });
-          if (iso) {
-            for (let i = 0; i < decoded.count; i++) if (!iso.keepMask[i]) decoded.alpha[i] = 0;
-          }
-          shCoeffs = decoded.shCoeffs || 0;
-          shDim = decoded.shDim || 0;
-          antialiased = decoded.antialiased;
-          const bounds = estimateCoreBoundsFromSoa(decoded.count, decoded.pos, decoded.alpha);
-          const medianR = estimateMedianRadiusFromSoa(decoded.count, null, decoded.logScale, decoded.alpha, bounds.span);
-          this._uploadSoaInput({ ...decoded, shStride: shDim });
-          const core = await this._runMergeCoreOnDevice({
-            count: decoded.count,
-            shDim,
-            hasShLabels: false,
-            bounds,
-            medianR,
-            cfg,
-          });
-          M = core.M;
-          coreStats = {
-            inputCount: decoded.count,
-            outputCount: M,
-            stage1Pruned: core.stage1Pruned,
-            stage3Merges: core.stage3Merges,
-            rounds: core.rounds,
-          };
-          if (M > 0) dense = await this._packAndReadDenseVec4(M, core.activeIdsBuf, shDim, false);
-        } else {
-          const dec = await this._decode4dv1OnGpu(rawBytes);
-          shCoeffs = dec.shCoeffs;
-          shDim = dec.shDim;
-          antialiased = dec.antialiased;
-          const { bounds, medianR } = sample4dv1BoundsAndRadius(rawBytes, dec.count, dec.chunkCount);
-          const core = await this._runMergeCoreOnDevice({
-            count: dec.count,
-            shDim,
-            hasShLabels: false,
-            bounds,
-            medianR,
-            cfg,
-          });
-          M = core.M;
-          coreStats = {
-            inputCount: dec.count,
-            outputCount: M,
-            stage1Pruned: core.stage1Pruned,
-            stage3Merges: core.stage3Merges,
-            rounds: core.rounds,
-          };
-          if (M > 0) dense = await this._packAndReadDenseVec4(M, core.activeIdsBuf, shDim, false);
-        }
-      } else {
-        const decoded = codec === 'sog-quantized'
-          ? decodeSog2Frame(buffer, Boolean(filterIsolated))
-          : decodePlyFrame(buffer);
-        if (filterIsolated) {
-          const iso = buildIsolatedOutlierMask({ count: decoded.count, pos: decoded.pos, alpha: decoded.alpha });
-          if (iso) {
-            for (let i = 0; i < decoded.count; i++) if (!iso.keepMask[i]) decoded.alpha[i] = 0;
-          }
-        }
-        shCoeffs = decoded.shCoeffs || 0;
-        shDim = decoded.shDim || 0;
-        antialiased = decoded.antialiased;
-        const bounds = estimateCoreBoundsFromSoa(decoded.count, decoded.pos, decoded.alpha);
-        const medianR = estimateMedianRadiusFromSoa(decoded.count, decoded.scale, decoded.logScale, decoded.alpha, bounds.span);
-        this._uploadSoaInput({ ...decoded, shStride: shDim });
+        const dec = await this._decode4dv1OnGpu(rawBytes);
+        shCoeffs = dec.shCoeffs;
+        shDim = dec.shDim;
+        antialiased = dec.antialiased;
+        const { bounds, medianR } = sample4dv1BoundsAndRadius(rawBytes, dec.count, dec.chunkCount);
         const core = await this._runMergeCoreOnDevice({
-          count: decoded.count,
+          count: dec.count,
           shDim,
           hasShLabels: false,
           bounds,
@@ -3396,13 +3420,84 @@ export class WebGpuMomentMergeEngine {
         });
         M = core.M;
         coreStats = {
-          inputCount: decoded.count,
+          inputCount: dec.count,
+          cleanedCount: dec.count,
+          deletedCount: 0,
           outputCount: M,
           stage1Pruned: core.stage1Pruned,
           stage3Merges: core.stage3Merges,
           rounds: core.rounds,
         };
         if (M > 0) dense = await this._packAndReadDenseVec4(M, core.activeIdsBuf, shDim, false);
+      } else {
+        const stateArg = hasDeletedInput ? deletedState : null;
+        let decoded;
+        if (codec === 'chunk-4dv') {
+          const rawBytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
+          decoded = decode4dv1CpuForWebgpu(rawBytes, stateArg);
+        } else if (codec === 'sog-quantized') {
+          decoded = decodeSog2Frame(buffer, Boolean(filterIsolated), stateArg);
+        } else {
+          decoded = decodePlyFrame(buffer, stateArg);
+        }
+        if (decoded.count <= 0) {
+          throw new Error('清理后剩余 0 个点，无法合并预览');
+        }
+        let isoRemoved = 0;
+        if (filterIsolated) {
+          const iso = buildIsolatedOutlierMask({ count: decoded.count, pos: decoded.pos, alpha: decoded.alpha });
+          if (iso) {
+            isoRemoved = iso.removed;
+            for (let i = 0; i < decoded.count; i++) if (!iso.keepMask[i]) decoded.alpha[i] = 0;
+          }
+        }
+        shCoeffs = decoded.shCoeffs || 0;
+        shDim = decoded.shDim || 0;
+        antialiased = decoded.antialiased;
+
+        let visibleCount = 0;
+        for (let i = 0; i < decoded.count; i++) {
+          if (decoded.alpha[i] >= MIN_VISIBLE_ALPHA) visibleCount++;
+        }
+
+        if (!(budget > 0) || (visibleCount <= budget && isoRemoved === 0)) {
+          // Already within budget after stripping SPLAT_DELETED: pack surviving points directly (0 deleted leak, no unnecessary merge)
+          M = decoded.count;
+          directDecoded = decoded;
+          coreStats = {
+            inputCount: decoded.origCount ?? decoded.count,
+            cleanedCount: decoded.count,
+            deletedCount: decoded.deletedCount ?? 0,
+            outputCount: M,
+            stage1Pruned: 0,
+            stage3Merges: 0,
+            rounds: 0,
+          };
+        } else {
+          const effCfg = { ...cfg, maxPoints: budget > 0 ? budget : visibleCount };
+          const bounds = estimateCoreBoundsFromSoa(decoded.count, decoded.pos, decoded.alpha);
+          const medianR = estimateMedianRadiusFromSoa(decoded.count, decoded.scale, decoded.logScale, decoded.alpha, bounds.span);
+          this._uploadSoaInput({ ...decoded, shStride: shDim });
+          const core = await this._runMergeCoreOnDevice({
+            count: decoded.count,
+            shDim,
+            hasShLabels: false,
+            bounds,
+            medianR,
+            cfg: effCfg,
+          });
+          M = core.M;
+          coreStats = {
+            inputCount: decoded.origCount ?? decoded.count,
+            cleanedCount: decoded.count,
+            deletedCount: decoded.deletedCount ?? 0,
+            outputCount: M,
+            stage1Pruned: core.stage1Pruned,
+            stage3Merges: core.stage3Merges,
+            rounds: core.rounds,
+          };
+          if (M > 0) dense = await this._packAndReadDenseVec4(M, core.activeIdsBuf, shDim, false);
+        }
       }
 
       const rows = Math.max(1, Math.ceil(M / TEX_WIDTH));
@@ -3434,6 +3529,38 @@ export class WebGpuMomentMergeEngine {
             const sBase = i * shDim;
             const dBase = i * shStride * 4;
             for (let d = 0; d < shDim; d++) shData[dBase + d] = dense.shN[sBase + d];
+          }
+        }
+      } else if (M > 0 && directDecoded) {
+        for (let i = 0; i < M; i++) {
+          const p3 = i * 3, p4 = i * 4;
+          posOpa[p4] = directDecoded.pos[p3];
+          posOpa[p4 + 1] = directDecoded.pos[p3 + 1];
+          posOpa[p4 + 2] = directDecoded.pos[p3 + 2];
+          posOpa[p4 + 3] = directDecoded.alpha[i];
+          const qw = directDecoded.quat[p4], qx = directDecoded.quat[p4 + 1], qy = directDecoded.quat[p4 + 2], qz = directDecoded.quat[p4 + 3];
+          const ql = Math.hypot(qw, qx, qy, qz) || 1;
+          quat[p4] = qw / ql; quat[p4 + 1] = qx / ql; quat[p4 + 2] = qy / ql; quat[p4 + 3] = qz / ql;
+          if (directDecoded.scale) {
+            scaleSigma[p4] = Math.max(MIN_SCALE, directDecoded.scale[p3]);
+            scaleSigma[p4 + 1] = Math.max(MIN_SCALE, directDecoded.scale[p3 + 1]);
+            scaleSigma[p4 + 2] = Math.max(MIN_SCALE, directDecoded.scale[p3 + 2]);
+          } else {
+            scaleSigma[p4] = Math.max(MIN_SCALE, Math.exp(directDecoded.logScale[p3]));
+            scaleSigma[p4 + 1] = Math.max(MIN_SCALE, Math.exp(directDecoded.logScale[p3 + 1]));
+            scaleSigma[p4 + 2] = Math.max(MIN_SCALE, Math.exp(directDecoded.logScale[p3 + 2]));
+          }
+          colorCenter[p4] = directDecoded.rgb[p3];
+          colorCenter[p4 + 1] = directDecoded.rgb[p3 + 1];
+          colorCenter[p4 + 2] = directDecoded.rgb[p3 + 2];
+          visibleIds[i] = i;
+          sortPositions[p3] = directDecoded.pos[p3];
+          sortPositions[p3 + 1] = directDecoded.pos[p3 + 1];
+          sortPositions[p3 + 2] = directDecoded.pos[p3 + 2];
+          if (shCoeffs > 0 && directDecoded.shN) {
+            const sBase = i * shDim;
+            const dBase = i * shStride * 4;
+            for (let d = 0; d < shDim; d++) shData[dBase + d] = directDecoded.shN[sBase + d];
           }
         }
       }
