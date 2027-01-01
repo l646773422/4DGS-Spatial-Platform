@@ -466,6 +466,9 @@ namespace Lumina.Playback
                 ["playing"] = ctrl != null && ctrl.IsPlaying,
                 ["playbackClock"] = ctrl != null ? Math.Round(ctrl.PlaybackClock, 3) : 0.0,
                 ["splatCount"] = ctrl?.actorRenderer != null ? ctrl.actorRenderer.SplatCount : 0,
+                ["sortBitMode"] = GaussianSplatRenderer.ActiveSortBitModeKey,
+                ["sortPasses"] = GaussianSplatRenderer.ActiveSortPassCount,
+                ["tightOpacityCutoff"] = GaussianSplatRenderer.GlobalTightOpacityCutoff,
                 ["waterReflection"] = ctrl != null && ctrl.waterReflectionEnabled,
                 ["actorFusion"] = ctrl != null && ctrl.actorFusionEnabled,
                 ["fusionMode"] = ctrl != null ? GraphicsQualityConfig.GetFusionModeKey(ctrl.ActiveFusionMode) : "phase2",
@@ -579,6 +582,9 @@ namespace Lumina.Playback
                 ["audioSourceStageId"] = audio?.LoadedStageAudioId ?? "",
                 ["audioError"] = audio?.LastAudioError ?? "",
                 ["fps"] = ctrl != null ? Math.Round(ctrl.SmoothedFps, 1) : 0.0,
+                ["cpuFrameMs"] = ctrl?.benchRecorder != null ? Math.Round(ctrl.benchRecorder.LastCpuMs, 3) : 0.0,
+                ["gpuFrameMs"] = ctrl?.benchRecorder != null ? Math.Round(ctrl.benchRecorder.LastGpuMs, 3) : 0.0,
+                ["frameIntervalMs"] = Math.Round(Time.smoothDeltaTime * 1000.0, 3),
                 ["errorCount"] = errCnt,
                 ["warningCount"] = warnCnt,
                 ["renderGraphErrorCount"] = rgErrCnt,
@@ -590,6 +596,7 @@ namespace Lumina.Playback
                     "switch_stage", "lobby_page", "connect_lan",
                     "toggle_quality_panel", "set_quality_preset", "set_quality_option", "reset_quality_defaults",
                     "set_dynamic_shadow", "set_fusion_mode", "toggle_actor_fusion", "toggle_palm", "set_xray",
+                    "set_sort_mode", "set_tight_cutoff",
                     "set_debug_hud", "toggle_debug_hud",
                     "set_gaze_sim", "gaze_confirm", "pinch_confirm", "set_legacy_ray", "simulate_eye_fallback",
                     "scrub_timeline", "set_mute", "reset_ui_feedback_counters",
@@ -791,6 +798,39 @@ namespace Lumina.Playback
                         detail["sh9Active"] = LuminaActorShadowFeature.Sh9Active;
                         detail["rimActive"] = LuminaActorShadowFeature.RimActive;
                         detail["shadowVolumeMode"] = LuminaActorShadowFeature.ActiveVolumeMode == ShadowVolumeEvolutionMode.Phase2EsmVsmRgba16F ? "rgba16f_vsm" : "rg16f";
+                        break;
+                    }
+                    case "set_sort_mode":
+                    {
+                        string rawSort = !string.IsNullOrWhiteSpace(req.SortMode) ? req.SortMode : req.SnapMode;
+                        if (!RadixSortReference.TryParseSortBitMode(rawSort, out GaussianSortBitMode sortMode))
+                        {
+                            tcs.TrySetResult(JsonError(400, "Bad Request", $"Unknown sort mode '{rawSort}'. Use 16bit or 32bit."));
+                            return;
+                        }
+                        GaussianSplatRenderer.GlobalSortBitMode = sortMode;
+                        detail["sortBitMode"] = GaussianSplatRenderer.ActiveSortBitModeKey;
+                        detail["sortPasses"] = GaussianSplatRenderer.ActiveSortPassCount;
+                        break;
+                    }
+                    case "set_tight_cutoff":
+                    {
+                        bool wantCutoff;
+                        if (req.Enabled.HasValue)
+                        {
+                            wantCutoff = req.Enabled.Value;
+                        }
+                        else if (AutomationCommandParser.TryParseOnOff(req.TightCutoff ?? req.SnapMode, out bool parsedCutoff))
+                        {
+                            wantCutoff = parsedCutoff;
+                        }
+                        else
+                        {
+                            tcs.TrySetResult(JsonError(400, "Bad Request", $"Invalid tight cutoff value '{req.TightCutoff ?? req.SnapMode}'. Use on/off or enabled:true/false."));
+                            return;
+                        }
+                        GaussianSplatRenderer.GlobalTightOpacityCutoff = wantCutoff;
+                        detail["tightOpacityCutoff"] = GaussianSplatRenderer.GlobalTightOpacityCutoff;
                         break;
                     }
                     case "set_dynamic_shadow":

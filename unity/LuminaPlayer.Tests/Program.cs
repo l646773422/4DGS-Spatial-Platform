@@ -101,6 +101,7 @@ namespace Lumina.Tests
             Run("Wave 6B: Wave 4c NativeRenderPass 4-redline static integrity & zero _CameraDepthTexture guard", () => TestWave6bNativeRenderPassIntegrity(repoRoot));
             Run("Wave 7: 16-bit nonlinear depth quantization (<0.5mm actor zone) & 2-pass GPU Radix Sort", TestWave7Radix16BitQuantizationAnd2PassSort);
             Run("Wave 7: Dynamic tight opacity-cutoff radius & oriented quad area reduction math", TestWave7OpacityCutoffRadiusMath);
+            Run("Wave 7: AutomationCommandParser set_sort_mode & set_tight_cutoff endpoints", TestWave7AutomationCommandParsing);
             Run("Negative guard: truncated/invalid GSSEQ & PLY fail cleanly", TestMalformedInputsRejected);
 
             Console.WriteLine($"\nSummary: {_passed} passed, {_failed} failed.");
@@ -3916,6 +3917,29 @@ namespace Lumina.Tests
             double reductionPct = (1.0 - totalTightArea / totalLegacyArea) * 100.0;
             Assert(reductionPct > 50.0, $"Expected >50% screen pixel area reduction across anisotropic/semi-transparent matrix, got {reductionPct:F1}%");
             Console.WriteLine($"         Tight opacity-cutoff oriented quad matrix area reduction: -{reductionPct:F1}% vs fixed 3-sigma square");
+        }
+
+        private static void TestWave7AutomationCommandParsing()
+        {
+            var r16 = AutomationCommandParser.ParseActionJson("{\"action\":\"set_sort_mode\",\"mode\":\"16bit\"}");
+            Assert(r16.Action == "set_sort_mode" && RadixSortReference.TryParseSortBitMode(r16.SortMode, out var m16) && m16 == GaussianSortBitMode.Radix16Bit2Pass,
+                "set_sort_mode 16bit parse failed");
+
+            var r32 = AutomationCommandParser.ParseActionJson("{\"action\":\"set_sort_mode\",\"sortMode\":\"32bit\"}");
+            Assert(r32.Action == "set_sort_mode" && RadixSortReference.TryParseSortBitMode(r32.SortMode, out var m32) && m32 == GaussianSortBitMode.Radix32Bit4Pass,
+                "set_sort_mode 32bit parse failed");
+
+            var rCutOff = AutomationCommandParser.ParseActionJson("{\"action\":\"set_tight_cutoff\",\"mode\":\"off\"}");
+            Assert(rCutOff.Action == "set_tight_cutoff" && AutomationCommandParser.TryParseOnOff(rCutOff.TightCutoff, out bool vOff) && !vOff,
+                "set_tight_cutoff off parse failed");
+
+            var rCutOn = AutomationCommandParser.ParseActionJson("{\"action\":\"set_tight_cutoff\",\"enabled\":true}");
+            Assert(rCutOn.Action == "set_tight_cutoff" && rCutOn.Enabled == true,
+                "set_tight_cutoff enabled:true parse failed");
+
+            Assert(AutomationCommandParser.TryParseOnOff("on", out bool bOn) && bOn, "TryParseOnOff on failed");
+            Assert(AutomationCommandParser.TryParseOnOff("off", out bool bOff) && !bOff, "TryParseOnOff off failed");
+            Assert(!AutomationCommandParser.TryParseOnOff("maybe", out _), "TryParseOnOff invalid token must fail");
         }
     }
 }

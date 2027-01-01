@@ -57,6 +57,8 @@ namespace Lumina.Core
         public float? Radius;
         public string HoldPhase;
         public float? HoldProgress;
+        public string SortMode;
+        public string TightCutoff;
     }
 
     /// <summary>
@@ -98,6 +100,33 @@ namespace Lumina.Core
             if (parsed < MinPort || parsed > MaxPort) return false;
             port = parsed;
             return true;
+        }
+
+        public static bool TryParseOnOff(string raw, out bool enabled)
+        {
+            enabled = false;
+            if (string.IsNullOrWhiteSpace(raw)) return false;
+            switch (raw.Trim().ToLowerInvariant())
+            {
+                case "on":
+                case "true":
+                case "1":
+                case "yes":
+                case "enable":
+                case "enabled":
+                    enabled = true;
+                    return true;
+                case "off":
+                case "false":
+                case "0":
+                case "no":
+                case "disable":
+                case "disabled":
+                    enabled = false;
+                    return true;
+                default:
+                    return false;
+            }
         }
 
         public static Dictionary<string, string> ParseQueryString(string query)
@@ -182,7 +211,9 @@ namespace Lumina.Core
                 Source = obj.Value<string>("source"),
                 Radius = obj.Value<float?>("radius"),
                 HoldPhase = obj.Value<string>("holdPhase") ?? obj.Value<string>("phase"),
-                HoldProgress = obj.Value<float?>("holdProgress")
+                HoldProgress = obj.Value<float?>("holdProgress"),
+                SortMode = obj.Value<string>("sortMode") ?? obj.Value<string>("sort_mode") ?? obj.Value<string>("mode"),
+                TightCutoff = obj.Value<string>("tightCutoff") ?? obj.Value<string>("tight_cutoff") ?? obj.Value<string>("value") ?? obj.Value<string>("mode")
             };
 
             if (obj["pos"] is JArray posArr && posArr.Count >= 3)

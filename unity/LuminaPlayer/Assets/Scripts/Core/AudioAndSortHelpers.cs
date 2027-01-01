@@ -110,7 +110,8 @@ namespace Lumina.Core
             }
             else
             {
-                float farNorm = Math.Clamp(MathF.Log2(z * (1f / Depth16ActorMaxMeters)) * (1f / Depth16FarLogSpan), 0f, 1f);
+                const float invLn2 = 1.44269504f; // 1 / ln(2) for .NET Standard 2.1 (Unity 6) compatibility
+                float farNorm = Math.Clamp(MathF.Log(z * (1f / Depth16ActorMaxMeters)) * (invLn2 / Depth16FarLogSpan), 0f, 1f);
                 u = (Depth16NearBins + Depth16ActorBins) + farNorm * Depth16FarBins;
             }
             uint q = Math.Min(65535u, (uint)(u + 0.5f));
