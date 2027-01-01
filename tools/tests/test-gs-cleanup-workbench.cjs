@@ -502,9 +502,13 @@ async function run() {
       assert.equal(adapterMod.extractPlySoa(cleanedRealPly.bytes).count, realSoa.count - delCount);
     }
 
-    // 6d. Real multi-segment 4D .ftc file (ar/content/id01/model.ftc)
-    const realFtcPath = path.join(root, 'ar/content/id01/model.ftc');
-    assert.ok(fs.existsSync(realFtcPath), 'Expected real FTC1 sample at ar/content/id01/model.ftc');
+    // 6d. Real multi-segment 4D .ftc file (ar/content/id01/model.ftc, with main-checkout fallback for slimmed worktrees)
+    const ftcCandidates = [
+      path.join(root, 'ar/content/id01/model.ftc'),
+      'D:/Projects/i3DV/4D-Editing-Results/ar/content/id01/model.ftc',
+    ];
+    const realFtcPath = ftcCandidates.find(p => fs.existsSync(p));
+    assert.ok(realFtcPath, 'Expected real FTC1 sample at ar/content/id01/model.ftc');
     const ftcRaw = new Uint8Array(fs.readFileSync(realFtcPath));
     const origSeq = ftcCore.inspectFtcSequence(ftcRaw.buffer.slice(ftcRaw.byteOffset, ftcRaw.byteOffset + ftcRaw.byteLength));
     assert.ok(origSeq && origSeq.segments.length >= 2);
