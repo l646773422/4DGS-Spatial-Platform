@@ -5,7 +5,7 @@ namespace Lumina.Core
 {
     public sealed class LuminaBuildInfoData
     {
-        public string Version = "0.4.0";
+        public string Version = "0.6.0";
         public string Branch = "dev";
         public string Commit = "0000000";
         public bool Dirty;
@@ -26,7 +26,7 @@ namespace Lumina.Core
     /// </summary>
     public static class LuminaBuildInfo
     {
-        public const string DefaultVersion = "0.4.0";
+        public const string DefaultVersion = "0.6.0";
         public const string ResourceName = "LuminaBuildInfo";
         public const string AssetRelPath = "Assets/Resources/LuminaBuildInfo.json";
 

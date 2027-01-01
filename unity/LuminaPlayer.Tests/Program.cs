@@ -2582,9 +2582,10 @@ namespace Lumina.Tests
 
         private static void TestWave3bBuildInfoAndFormatters()
         {
+            Assert(LuminaBuildInfo.DefaultVersion == "0.6.0", $"Expected DefaultVersion 0.6.0, got {LuminaBuildInfo.DefaultVersion}");
             var src = new LuminaBuildInfoData
             {
-                Version = "0.4.0",
+                Version = "0.6.0",
                 Branch = "letumoon/unity-native-player",
                 Commit = "34786c1",
                 Dirty = false,
@@ -2597,7 +2598,7 @@ namespace Lumina.Tests
             };
             string json = "\uFEFF" + LuminaBuildInfo.ToJson(src);
             var parsed = LuminaBuildInfo.ParseJson(json);
-            Assert(parsed.Version == "0.4.0", "Version mismatch");
+            Assert(parsed.Version == "0.6.0", "Version mismatch");
             Assert(parsed.ShortBranch == "unity-native-player", $"ShortBranch expected unity-native-player, got '{parsed.ShortBranch}'");
             Assert(parsed.Commit == "34786c1" && !parsed.Dirty && parsed.CommitBadge == "34786c1", "Commit badge mismatch");
             Assert(parsed.BundleSummary == "离线8套 · ed0782a6", $"BundleSummary mismatch: '{parsed.BundleSummary}'");
@@ -2609,7 +2610,7 @@ namespace Lumina.Tests
             Assert(LuminaBuildInfo.IsBundleHealthy(parsed), "Healthy 8-show 3-gsseq bundle must report healthy");
 
             string header = LuminaBuildInfo.FormatDebugHeader(parsed);
-            Assert(header.Contains("v0.4.0") && header.Contains("PICO") && header.Contains("34786c1"), $"Debug header mismatch: {header}");
+            Assert(header.Contains("v0.6.0") && header.Contains("PICO") && header.Contains("34786c1"), $"Debug header mismatch: {header}");
 
             // Missing .gsseq offline bundle (e.g. old Stage 3 APK or direct Editor build without sync-lumina-bundle.ps1)
             string missingGsseqSummary = LuminaBuildInfo.BuildBundleSummary(8, 0, "abc12345");
@@ -2618,6 +2619,7 @@ namespace Lumina.Tests
             Assert(missingAllSummary == "缺离线包", $"Expected '缺离线包', got '{missingAllSummary}'");
 
             var emptyData = LuminaBuildInfo.ParseJson(null);
+            Assert(emptyData.Version == "0.6.0", $"Empty BuildInfo default version expected 0.6.0, got {emptyData.Version}");
             Assert(!LuminaBuildInfo.IsBundleHealthy(emptyData), "Missing build info must not report healthy");
         }
 

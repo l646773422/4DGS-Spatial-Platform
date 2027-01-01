@@ -139,7 +139,7 @@ function Write-LuminaBuildInfo {
     New-Item -ItemType Directory -Force -Path $resDir | Out-Null
     $outFile = Join-Path $resDir "LuminaBuildInfo.json"
     $payload = [ordered]@{
-        version          = "0.4.0"
+        version          = "0.6.0"
         branch           = $branch
         commit           = $commit
         dirty            = $dirty

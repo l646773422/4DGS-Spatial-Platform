@@ -175,6 +175,9 @@ try {
     Assert-True ($rQClose.ok -eq $true -and $rQClose.qualityPanelOpen -eq $false) "Closed Quality Settings Panel cleanly"
     $qCheckState = Invoke-AutoGet "/state" 5
     Assert-True ($qCheckState.renderGraphErrorCount -eq 0) "Zero URP RenderGraph errors after live RenderScale/MSAA switches"
+    $validFusionModes = @("off", "phase1", "phase2")
+    $validShadowModes = @("off", "eco", "realistic")
+    Assert-True (($qCheckState.fusionMode -in $validFusionModes) -and ($qCheckState.dynamicShadowMode -in $validShadowModes) -and ($qCheckState.sh9Active -is [bool]) -and ($qCheckState.rimActive -is [bool])) "Wave 6B /state fusion telemetry valid (fusionMode=$($qCheckState.fusionMode), sh9Active=$($qCheckState.sh9Active), rimActive=$($qCheckState.rimActive), dynamicShadowMode=$($qCheckState.dynamicShadowMode))"
 
     # Step 2A: Stage 3 - Standby Plaque 6DoF Follow Convergence
     Write-Host "`n[Step 2A] Stage 3: Standby Plaque 6DoF Smooth Follow" -ForegroundColor Yellow
@@ -286,6 +289,7 @@ try {
     Assert-True ($atmoOn.atmosphereEnabled -eq $true -and $atmoOn.atmosphereActive -eq $true) "NativeStageAtmosphere cleanly toggled ON"
     Assert-True ($atmoOn.debugHudVisible -eq $false -and $atmoOn.worldHudActive -eq $false -and $atmoOn.activeActorIsFallback -eq $false -and $atmoOn.activeActorSource -match "DH_Solo_PCG_gold_SH0_v4\.gsseq") "Wave 3b clean stage: Debug HUD hidden & real Gold GSSEQ loaded ($($atmoOn.activeActorSource))"
     Assert-True ([double]$atmoOn.spatialEnvRockMipBias -ge 0.0 -and [Math]::Abs([double]$atmoOn.cameraNearClipPlane - 0.1) -lt 0.01) "Wave 4 anti-shimmer active on Yangshuo (rockMipBias=$($atmoOn.spatialEnvRockMipBias), nearClip=$($atmoOn.cameraNearClipPlane)m, inlineToneMap=$($atmoOn.inlineToneMap))"
+    Assert-True (($atmoOn.fusionMode -in @("phase1", "phase2")) -and ($atmoOn.dynamicShadowMode -in @("eco", "realistic")) -and ($atmoOn.sh9Active -eq $true) -and ($atmoOn.rimActive -is [bool])) "Wave 6B fusion active on live Yangshuo (fusionMode=$($atmoOn.fusionMode), sh9Active=$($atmoOn.sh9Active), rimActive=$($atmoOn.rimActive), dynamicShadowMode=$($atmoOn.dynamicShadowMode))"
     Save-AutoScreenshot "wave3b_stage_clean_hud_hidden.png" | Out-Null
     Save-AutoScreenshot "03_yangshuo_live.png" | Out-Null
 
